@@ -39,14 +39,6 @@ class LinkedTasksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Linked Tasks',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
-          ),
-        ),
         const SizedBox(height: 15),
 
         if (tasks.isEmpty)

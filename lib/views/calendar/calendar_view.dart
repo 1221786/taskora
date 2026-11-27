@@ -71,6 +71,7 @@ class _CalendarViewState extends State<CalendarView> {
                     isSelected: _viewModel.isSelected,
                     isToday: _viewModel.isToday,
                     onDateSelected: _viewModel.selectDate,
+                    taskCountForDay: _viewModel.getTasksCountForDay,
                   ),
 
                   SelectedDateSection(selectedDate: _viewModel.selectedDate),

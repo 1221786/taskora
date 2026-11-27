@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/theme/app_colors.dart';
 import 'view_models/statistics_view_model.dart';
-import 'package:flutter/foundation.dart';
 
 class StatisticsView extends StatefulWidget {
   const StatisticsView({super.key});
@@ -15,6 +15,9 @@ class StatisticsView extends StatefulWidget {
 
 class _StatisticsViewState extends State<StatisticsView> {
   late final StatisticsViewModel _viewModel;
+
+  DateTime? _draftStartDate;
+  DateTime? _draftEndDate;
 
   @override
   void initState() {
@@ -104,6 +107,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Header
   Widget _buildHeader() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,51 +129,369 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Period Filter
   Widget _buildPeriodSelector() {
     return Container(
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _periodButton('Today', StatisticsPeriod.today),
-          _periodButton('This Week', StatisticsPeriod.week),
-          _periodButton('This Month', StatisticsPeriod.month),
+          Row(
+            children: [
+              Icon(
+                Icons.filter_list_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Filter Statistics',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<StatisticsPeriod>(
+              value: _viewModel.selectedPeriod,
+              isExpanded: true,
+              icon: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: AppColors.primary,
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: StatisticsPeriod.today,
+                  child: Text('This Day'),
+                ),
+                DropdownMenuItem(
+                  value: StatisticsPeriod.week,
+                  child: Text('This Week'),
+                ),
+                DropdownMenuItem(
+                  value: StatisticsPeriod.month,
+                  child: Text('This Month'),
+                ),
+                DropdownMenuItem(
+                  value: StatisticsPeriod.custom,
+                  child: Text('Custom Date'),
+                ),
+              ],
+              onChanged: (period) {
+                if (period == null) return;
+
+                if (period == StatisticsPeriod.custom) {
+                  final now = DateTime.now();
+
+                  setState(() {
+                    _draftStartDate =
+                        _viewModel.customStartDate ??
+                        DateTime(now.year, now.month, now.day);
+
+                    _draftEndDate =
+                        _viewModel.customEndDate ??
+                        DateTime(now.year, now.month, now.day);
+                  });
+                }
+
+                _viewModel.changePeriod(period);
+              },
+            ),
+          ),
+
+          // Custom Date Filter
+          if (_viewModel.selectedPeriod == StatisticsPeriod.custom) ...[
+            const Divider(height: 20),
+            const SizedBox(height: 8),
+
+            Text(
+              'Choose Date Range',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _dateField(
+                    title: 'FROM DATE',
+                    date: _draftStartDate,
+                    onTap: () => _selectDate(isStart: true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _dateField(
+                    title: 'TO DATE',
+                    date: _draftEndDate,
+                    onTap: () => _selectDate(isStart: false),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            Text(
+              'Quick Selection',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _quickDateChip('Last 7 Days', () => _applyQuickRange(7)),
+                _quickDateChip('Last 30 Days', () => _applyQuickRange(30)),
+                _quickDateChip('This Month', _applyThisMonth),
+                _quickDateChip('Last Month', _applyLastMonth),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            SizedBox(
+              width: double.infinity,
+              height: 45,
+              child: ElevatedButton(
+                onPressed: _applyCustomRange,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Apply Filter',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+
+          // Applied Date Range
+          if (_viewModel.selectedPeriod == StatisticsPeriod.custom &&
+              _viewModel.customStartDate != null &&
+              _viewModel.customEndDate != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 15,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Applied: ${_formatDate(_viewModel.customStartDate!)} - '
+                    '${_formatDate(_viewModel.customEndDate!)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _periodButton(String label, StatisticsPeriod period) {
-    final isSelected = _viewModel.selectedPeriod == period;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _viewModel.changePeriod(period),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isSelected ? AppColors.white : AppColors.textSecondary,
+  // Date Field
+  Widget _dateField({
+    required String title,
+    required DateTime? date,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+                letterSpacing: 0.5,
+              ),
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_rounded,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    date == null ? 'Select date' : _formatDate(date),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: date == null
+                          ? AppColors.textSecondary
+                          : AppColors.textPrimary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Quick Date Selection Chip
+  Widget _quickDateChip(String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: AppColors.primary,
           ),
         ),
       ),
     );
   }
 
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year}';
+  }
+
+  // Select Start or End Date
+  Future<void> _selectDate({required bool isStart}) async {
+    final now = DateTime.now();
+
+    final currentDate = isStart
+        ? (_draftStartDate ?? now)
+        : (_draftEndDate ?? now);
+
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: currentDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      initialEntryMode: DatePickerEntryMode.input,
+      helpText: isStart ? 'Select Start Date' : 'Select End Date',
+    );
+
+    if (!mounted || pickedDate == null) return;
+
+    setState(() {
+      if (isStart) {
+        _draftStartDate = pickedDate;
+      } else {
+        _draftEndDate = pickedDate;
+      }
+    });
+  }
+
+  // Last 7 Days / Last 30 Days
+  void _applyQuickRange(int days) {
+    final today = DateTime.now();
+    final endDate = DateTime(today.year, today.month, today.day);
+    final startDate = endDate.subtract(Duration(days: days - 1));
+
+    setState(() {
+      _draftStartDate = startDate;
+      _draftEndDate = endDate;
+    });
+  }
+
+  // This Month
+  void _applyThisMonth() {
+    final today = DateTime.now();
+
+    setState(() {
+      _draftStartDate = DateTime(today.year, today.month, 1);
+      _draftEndDate = DateTime(today.year, today.month, today.day);
+    });
+  }
+
+  // Last Month
+  void _applyLastMonth() {
+    final today = DateTime.now();
+
+    final firstDayOfLastMonth = DateTime(today.year, today.month - 1, 1);
+
+    final lastDayOfLastMonth = DateTime(today.year, today.month, 0);
+
+    setState(() {
+      _draftStartDate = firstDayOfLastMonth;
+      _draftEndDate = lastDayOfLastMonth;
+    });
+  }
+
+  // Apply Custom Date Range
+  void _applyCustomRange() {
+    if (_draftStartDate == null || _draftEndDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select both start and end dates.'),
+        ),
+      );
+      return;
+    }
+
+    if (_draftEndDate!.isBefore(_draftStartDate!)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('End date must be after start date.')),
+      );
+      return;
+    }
+
+    _viewModel.setCustomDateRange(_draftStartDate!, _draftEndDate!);
+  }
+
+  // Summary Cards
   Widget _buildSummaryCards() {
     final total = _viewModel.totalTasks;
     final completed = _viewModel.completedTasks;
@@ -269,6 +591,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Section Title
   Widget _buildSectionTitle(String title, String subtitle) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,7 +626,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
-  // Group today's 24 hours into 6 four-hour intervals.
+  // Tasks Chart Values
   List<int> get _tasksChartValues {
     switch (_viewModel.selectedPeriod) {
       case StatisticsPeriod.today:
@@ -321,9 +644,13 @@ class _StatisticsViewState extends State<StatisticsView> {
 
       case StatisticsPeriod.month:
         return _viewModel.monthlyCompletionData;
+
+      case StatisticsPeriod.custom:
+        return _viewModel.customCompletionData;
     }
   }
 
+  // Tasks Chart Labels
   List<String> get _tasksChartLabels {
     switch (_viewModel.selectedPeriod) {
       case StatisticsPeriod.today:
@@ -337,9 +664,16 @@ class _StatisticsViewState extends State<StatisticsView> {
           _viewModel.monthlyCompletionData.length,
           (index) => 'Week ${index + 1}',
         );
+
+      case StatisticsPeriod.custom:
+        return List.generate(_viewModel.customCompletionData.length, (index) {
+          final date = _viewModel.periodStart.add(Duration(days: index));
+          return '${date.day}/${date.month}';
+        });
     }
   }
 
+  // Tasks Completed Chart
   Widget _buildTasksChart() {
     final values = _tasksChartValues;
     final labels = _tasksChartLabels;
@@ -420,6 +754,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Productivity Chart Labels
   List<String> get _productivityLabels {
     switch (_viewModel.selectedPeriod) {
       case StatisticsPeriod.today:
@@ -433,9 +768,16 @@ class _StatisticsViewState extends State<StatisticsView> {
           _viewModel.productivityData.length,
           (index) => '${index + 1}',
         );
+
+      case StatisticsPeriod.custom:
+        return List.generate(_viewModel.productivityData.length, (index) {
+          final date = _viewModel.periodStart.add(Duration(days: index));
+          return '${date.day}/${date.month}';
+        });
     }
   }
 
+  // Weekly Productivity Chart
   Widget _buildProductivityChart() {
     final values = _viewModel.productivityData;
     final labels = _productivityLabels;
@@ -493,6 +835,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Tasks by Priority Chart
   Widget _buildPriorityChart() {
     final priorityData = _viewModel.priorityData;
 
@@ -586,6 +929,7 @@ class _StatisticsViewState extends State<StatisticsView> {
     );
   }
 
+  // Completion Overview
   Widget _buildCompletionOverview() {
     final completed = _viewModel.completedTasks;
     final pending = _viewModel.pendingTasks;
@@ -706,6 +1050,7 @@ class _StatisticsViewState extends State<StatisticsView> {
   }
 }
 
+// Donut Chart Painter
 class _DonutChartPainter extends CustomPainter {
   final List<int> values;
   final List<Color> colors;

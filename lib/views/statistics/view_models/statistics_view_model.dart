@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../../tasks/models/task_model.dart';
 import '../../tasks/services/task_service.dart';
 
-enum StatisticsPeriod { today, week, month }
+enum StatisticsPeriod { today, week, month, custom }
 
 class StatisticsViewModel extends ChangeNotifier {
   final TaskService _taskService;
@@ -22,6 +22,9 @@ class StatisticsViewModel extends ChangeNotifier {
 
   StatisticsPeriod _selectedPeriod = StatisticsPeriod.today;
 
+  DateTime? _customStartDate;
+  DateTime? _customEndDate;
+
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -29,11 +32,15 @@ class StatisticsViewModel extends ChangeNotifier {
 
   StatisticsPeriod get selectedPeriod => _selectedPeriod;
 
+  DateTime? get customStartDate => _customStartDate;
+
+  DateTime? get customEndDate => _customEndDate;
+
   bool get isLoading => _isLoading;
 
   String? get errorMessage => _errorMessage;
 
-  // Listen to the current user's tasks.
+  // Initialize and listen to Firestore tasks
   void initialize() {
     final userId = _auth.currentUser?.uid;
 
@@ -61,7 +68,7 @@ class StatisticsViewModel extends ChangeNotifier {
         );
   }
 
-  // Change the selected statistics period.
+  // Change Statistics Period
   void changePeriod(StatisticsPeriod period) {
     if (_selectedPeriod == period) return;
 
@@ -69,23 +76,43 @@ class StatisticsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Get the selected period's date range.
+  // Apply Custom Date Range
+  void setCustomDateRange(DateTime start, DateTime end) {
+    _customStartDate = DateTime(start.year, start.month, start.day);
+
+    _customEndDate = DateTime(end.year, end.month, end.day);
+
+    _selectedPeriod = StatisticsPeriod.custom;
+
+    notifyListeners();
+  }
+
+  // Normalize Date
+  DateTime _dateOnly(DateTime date) {
+    return DateTime(date.year, date.month, date.day);
+  }
+
+  // Get Period Start
   DateTime get periodStart {
     final now = DateTime.now();
 
     switch (_selectedPeriod) {
       case StatisticsPeriod.today:
-        return DateTime(now.year, now.month, now.day);
+        return _dateOnly(now);
 
       case StatisticsPeriod.week:
-        final today = DateTime(now.year, now.month, now.day);
+        final today = _dateOnly(now);
         return today.subtract(Duration(days: today.weekday - 1));
 
       case StatisticsPeriod.month:
         return DateTime(now.year, now.month, 1);
+
+      case StatisticsPeriod.custom:
+        return _customStartDate ?? _dateOnly(now);
     }
   }
 
+  // Get Period End (Exclusive)
   DateTime get periodEnd {
     switch (_selectedPeriod) {
       case StatisticsPeriod.today:
@@ -96,73 +123,90 @@ class StatisticsViewModel extends ChangeNotifier {
 
       case StatisticsPeriod.month:
         return DateTime(periodStart.year, periodStart.month + 1, 1);
+
+      case StatisticsPeriod.custom:
+        final end = _customEndDate ?? periodStart;
+        return DateTime(end.year, end.month, end.day + 1);
     }
   }
 
+  // Check if Date is Within Selected Period
   bool _isWithinPeriod(DateTime date) {
     return !date.isBefore(periodStart) && date.isBefore(periodEnd);
   }
 
-  // Tasks whose due dates fall within the selected period.
+  // Tasks Within Selected Period
   List<TaskModel> get periodTasks {
     return _tasks.where((task) => _isWithinPeriod(task.dueDate)).toList();
   }
 
   int get totalTasks => periodTasks.length;
 
-  int get completedTasks =>
-      periodTasks.where((task) => task.isCompleted).length;
+  int get completedTasks {
+    return periodTasks.where((task) => task.isCompleted).length;
+  }
 
   int get pendingTasks => totalTasks - completedTasks;
 
   double get completionRate {
     if (totalTasks == 0) return 0;
+
     return completedTasks / totalTasks * 100;
   }
 
-  // Tasks completed during the selected period.
+  // Completed Tasks Based on Completion Date
   List<TaskModel> get completedInPeriod {
     return _tasks.where((task) {
       final completedAt = task.completedAt;
+
       return task.isCompleted &&
           completedAt != null &&
           _isWithinPeriod(completedAt);
     }).toList();
   }
 
-  // Completed tasks grouped by hour for today.
+  // Daily Completion by Hour
   List<int> get todayCompletionData {
     final counts = List<int>.filled(24, 0);
 
     for (final task in completedInPeriod) {
-      final hour = task.completedAt!.hour;
-      counts[hour]++;
+      counts[task.completedAt!.hour]++;
     }
 
     return counts;
   }
 
-  // Completed tasks grouped by weekday for the selected week.
+  // Weekly Completion
   List<int> get weeklyCompletionData {
     final counts = List<int>.filled(7, 0);
 
     for (final task in completedInPeriod) {
       final dayIndex = task.completedAt!.weekday - 1;
-      counts[dayIndex]++;
+
+      if (dayIndex >= 0 && dayIndex < counts.length) {
+        counts[dayIndex]++;
+      }
     }
 
     return counts;
   }
 
-  // Completed tasks grouped by week for the selected month.
+  // Monthly Completion
   List<int> get monthlyCompletionData {
-    final numberOfWeeks = ((periodEnd.day - 1) ~/ 7) + 1;
+    final daysInMonth = DateTime(
+      periodStart.year,
+      periodStart.month + 1,
+      0,
+    ).day;
+
+    final numberOfWeeks = ((daysInMonth - 1) ~/ 7) + 1;
+
     final counts = List<int>.filled(numberOfWeeks, 0);
 
     for (final task in completedInPeriod) {
       final weekIndex = (task.completedAt!.day - 1) ~/ 7;
 
-      if (weekIndex < counts.length) {
+      if (weekIndex >= 0 && weekIndex < counts.length) {
         counts[weekIndex]++;
       }
     }
@@ -170,18 +214,45 @@ class StatisticsViewModel extends ChangeNotifier {
     return counts;
   }
 
+  // Custom Date Completion
+  List<int> get customCompletionData {
+    final start = periodStart;
+    final end = periodEnd;
+
+    final numberOfDays = end.difference(start).inDays;
+
+    final counts = List<int>.filled(numberOfDays, 0);
+
+    for (final task in completedInPeriod) {
+      final completedDate = _dateOnly(task.completedAt!);
+      final dayIndex = completedDate.difference(start).inDays;
+
+      if (dayIndex >= 0 && dayIndex < counts.length) {
+        counts[dayIndex]++;
+      }
+    }
+
+    return counts;
+  }
+
+  // Completion Chart Data
   List<int> get completionChartData {
     switch (_selectedPeriod) {
       case StatisticsPeriod.today:
         return todayCompletionData;
+
       case StatisticsPeriod.week:
         return weeklyCompletionData;
+
       case StatisticsPeriod.month:
         return monthlyCompletionData;
+
+      case StatisticsPeriod.custom:
+        return customCompletionData;
     }
   }
 
-  // Tasks grouped by priority.
+  // Tasks by Priority
   Map<String, int> get priorityData {
     return {
       'High': periodTasks
@@ -196,7 +267,7 @@ class StatisticsViewModel extends ChangeNotifier {
     };
   }
 
-  // Completion percentage for each day in the selected week.
+  // Weekly Productivity
   List<double> get weeklyProductivityData {
     final result = List<double>.filled(7, 0);
 
@@ -219,7 +290,7 @@ class StatisticsViewModel extends ChangeNotifier {
     return result;
   }
 
-  // Completion percentage for each day in the selected period.
+  // Productivity Data
   List<double> get productivityData {
     if (_selectedPeriod == StatisticsPeriod.week) {
       return weeklyProductivityData;
@@ -229,11 +300,15 @@ class StatisticsViewModel extends ChangeNotifier {
       return [completionRate];
     }
 
-    final numberOfDays = periodEnd.difference(periodStart).inDays;
+    final start = periodStart;
+    final end = periodEnd;
+
+    final numberOfDays = end.difference(start).inDays;
+
     final result = <double>[];
 
     for (int i = 0; i < numberOfDays; i++) {
-      final dayStart = periodStart.add(Duration(days: i));
+      final dayStart = start.add(Duration(days: i));
       final dayEnd = dayStart.add(const Duration(days: 1));
 
       final dayTasks = _tasks.where((task) {

@@ -11,6 +11,7 @@ class CalendarGrid extends StatelessWidget {
   final bool Function(DateTime) isSelected;
   final bool Function(DateTime) isToday;
   final ValueChanged<DateTime> onDateSelected;
+  final int Function(DateTime day) taskCountForDay;
 
   const CalendarGrid({
     super.key,
@@ -22,6 +23,7 @@ class CalendarGrid extends StatelessWidget {
     required this.isSelected,
     required this.isToday,
     required this.onDateSelected,
+    required this.taskCountForDay,
   });
 
   @override
@@ -52,6 +54,7 @@ class CalendarGrid extends StatelessWidget {
 
         final selected = isSelected(date);
         final today = isToday(date);
+        final count = taskCountForDay(date);
 
         return GestureDetector(
           onTap: () => onDateSelected(date),
@@ -63,16 +66,46 @@ class CalendarGrid extends StatelessWidget {
                   ? Border.all(color: AppColors.primary, width: 1.5)
                   : null,
             ),
-            alignment: Alignment.center,
-            child: Text(
-              '$dayNumber',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: selected || today
-                    ? FontWeight.bold
-                    : FontWeight.normal,
-                color: selected ? AppColors.white : AppColors.textPrimary,
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  '$dayNumber',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: selected || today
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    color: selected ? AppColors.white : AppColors.textPrimary,
+                  ),
+                ),
+
+                if (count > 0)
+                  Positioned(
+                    top: 1,
+                    right: 5,
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 15,
+                        minHeight: 15,
+                      ),
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 8,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         );

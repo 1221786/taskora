@@ -114,6 +114,12 @@ class CalendarViewModel extends ChangeNotifier {
     }).toList();
   }
 
+  int getTasksCountForDay(DateTime day) {
+    return _tasks.where((task) {
+      return _isSameDay(task.dueDate, day);
+    }).length;
+  }
+
   bool get isLoading => _isLoading;
 
   String? get errorMessage => _errorMessage;
